@@ -32,6 +32,7 @@ video{background:#000;object-fit:contain}
 #q{width:100%}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0 12px}
 .chips button{white-space:nowrap;border-radius:999px;min-height:38px;padding:6px 14px}
+.sec{margin:20px 0 8px;color:var(--muted);font:600 12px system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
 .ch{display:flex;align-items:stretch;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .ch.cur{border-color:var(--accent)}
@@ -65,7 +66,7 @@ details textarea{min-height:110px}
   <section id="panel" aria-label="Canales">
     <input id="q" type="search" placeholder="Buscar canal" aria-label="Buscar canal">
     <div class="chips" id="chips"></div>
-    <div class="grid" id="grid"></div>
+    <div id="grid"></div>
     <details>
       <summary id="src">Lista de canales</summary>
       <input id="url" type="url" aria-label="Enlace de la lista M3U">
@@ -81,7 +82,9 @@ details textarea{min-height:110px}
 <script>
 const DEFAULT_URL='https://www.tdtchannels.com/lists/tv.m3u8';
 /* Canales básicos: se usan solo si no hay lista ni copia guardada. También sirven de web oficial de respaldo (por nombre). */
-const WEB={la1:'https://www.rtve.es/play/videos/directo/la-1/',la2:'https://www.rtve.es/play/videos/directo/la-2/',antena3:'https://www.atresplayer.com/directos/antena3/',cuatro:'https://www.mitele.es/directo/cuatro/',telecinco:'https://www.mitele.es/directo/telecinco/',lasexta:'https://www.atresplayer.com/directos/lasexta/',['24horas']:'https://www.rtve.es/play/videos/directo/canal-24h/',teledeporte:'https://www.rtve.es/play/videos/directo/teledeporte/'};
+const WEB={la1:'https://www.rtve.es/play/videos/directo/la-1/',la2:'https://www.rtve.es/play/videos/directo/la-2/',['24horas']:'https://www.rtve.es/play/videos/directo/canal-24h/',teledeporte:'https://www.rtve.es/play/videos/directo/teledeporte/',
+antena3:'https://www.atresplayer.com/directos/antena3/',lasexta:'https://www.atresplayer.com/directos/lasexta/',neox:'https://www.atresplayer.com/directos/neox/',nova:'https://www.atresplayer.com/directos/nova/',mega:'https://www.atresplayer.com/directos/mega/',atreseries:'https://www.atresplayer.com/directos/atreseries/',
+telecinco:'https://www.telecinco.es/endirecto/',cuatro:'https://www.mediasetinfinity.es/directos/cuatro/',fdf:'https://www.mediasetinfinity.es/directos/fdf/',divinity:'https://www.mediasetinfinity.es/directos/divinity/',energy:'https://www.mediasetinfinity.es/directos/energy/',bemad:'https://www.mediasetinfinity.es/directos/bemad/',boing:'https://www.mediasetinfinity.es/directos/boing/'};
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
 const BUILTIN=[['La 1','Nacionales'],['La 2','Nacionales'],['Antena 3','Nacionales'],['Cuatro','Nacionales'],['Telecinco','Nacionales'],['laSexta','Nacionales'],['24 Horas','Informativos'],['Teledeporte','Deportes']].map(([name,cat])=>({id:norm(name),name,cat,logo:'',streams:[]}));
 const $=s=>document.querySelector(s);
@@ -109,13 +112,12 @@ function parseM3U(text){
   return out;
 }
 /* Canales que la lista pública ya no trae: se abren en su web oficial. */
-const EXTRAS=[{"name": "Antena 3", "cat": "Generalistas", "logo": "https://i.imgur.com/j3SP4BS.png", "streams": []}, {"name": "Cuatro", "cat": "Generalistas", "logo": "https://i.imgur.com/zROxNap.png", "streams": ["https://livehlsdai-i.akamaihd.net/hls/live/571643/cuatro/bitrate_4.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571643/cuatro/bitrate_2.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571643/cuatro/bitrate_1.m3u8"]}, {"name": "Telecinco", "cat": "Generalistas", "logo": "https://i.imgur.com/JECsKdk.png", "streams": ["https://livehlsdai-i.akamaihd.net/hls/live/571640/telecinco/bitrate_4.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571640/telecinco/bitrate_2.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571640/telecinco/bitrate_1.m3u8"]}, {"name": "laSexta", "cat": "Generalistas", "logo": "https://i.imgur.com/b59MxgM.png", "streams": ["http://a3live-lh.akamaihd.net/i/lasexta_1@35272/master.m3u8"]}, {"name": "Neox", "cat": "Temáticos", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/neox-es.png", "streams": ["http://a3live-lh.akamaihd.net/i/nxhds/geoneox_1@35261/master.m3u8"]}, {"name": "Mega", "cat": "Temáticos", "logo": "https://i.imgur.com/Udrt2eK.png", "streams": ["http://a3live-lh.akamaihd.net/i/mghds/geomega_1@328914/master.m3u8"]}, {"name": "FDF", "cat": "Temáticos", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/fdf-es.png", "streams": ["https://mdslivehls-i.akamaihd.net/hls/live/571650/fdf/bitrate_1.m3u8"]}, {"name": "Divinity", "cat": "Temáticos", "logo": "https://i.imgur.com/o7fvEr6.png", "streams": ["https://directos.divinity.es/orilinear04/live/linear04/main/main.isml/main-audio_spa=128000-video=1500000.m3u8"]}, {"name": "Energy", "cat": "Temáticos", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/energy-es.png", "streams": ["https://directos.energytv.es/orilinear03/live/linear03/main/main.isml/main-audio_spa=128000-video=1500000.m3u8"]}, {"name": "Be Mad", "cat": "Temáticos", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/70/Be_Mad_TV.svg/500px-Be_Mad_TV.svg.png", "streams": ["https://directos.bemad.es/orilinear02/live/linear02/main/main.isml/main-audio_spa=128000-video=1500000.m3u8"]}, {"name": "Boing", "cat": "Infantiles", "logo": "https://i.imgur.com/nUYuCAP.png", "streams": ["https://mdslivehls-i.akamaihd.net/hls/live/571647/boing/bitrate_1.m3u8"]}].map(e=>({id:norm(e.name)+'|'+e.cat,...e}));
+const EXTRAS=[{"name": "Antena 3", "cat": "Generalistas", "logo": "https://i.imgur.com/j3SP4BS.png", "streams": []}, {"name": "laSexta", "cat": "Generalistas", "logo": "https://i.imgur.com/b59MxgM.png", "streams": ["http://a3live-lh.akamaihd.net/i/lasexta_1@35272/master.m3u8"]}, {"name": "Neox", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/neox-es.png", "streams": ["http://a3live-lh.akamaihd.net/i/nxhds/geoneox_1@35261/master.m3u8"]}, {"name": "Nova", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/nova-es.png", "streams": []}, {"name": "Mega", "cat": "Generalistas", "logo": "https://i.imgur.com/Udrt2eK.png", "streams": ["http://a3live-lh.akamaihd.net/i/mghds/geomega_1@328914/master.m3u8"]}, {"name": "Atreseries", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/atreseries-es.png", "streams": []}, {"name": "Telecinco", "cat": "Generalistas", "logo": "https://i.imgur.com/JECsKdk.png", "streams": ["https://livehlsdai-i.akamaihd.net/hls/live/571640/telecinco/bitrate_4.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571640/telecinco/bitrate_2.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571640/telecinco/bitrate_1.m3u8"]}, {"name": "Cuatro", "cat": "Generalistas", "logo": "https://i.imgur.com/zROxNap.png", "streams": ["https://livehlsdai-i.akamaihd.net/hls/live/571643/cuatro/bitrate_4.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571643/cuatro/bitrate_2.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571643/cuatro/bitrate_1.m3u8"]}, {"name": "FDF", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/fdf-es.png", "streams": ["https://mdslivehls-i.akamaihd.net/hls/live/571650/fdf/bitrate_1.m3u8"]}, {"name": "Divinity", "cat": "Generalistas", "logo": "https://i.imgur.com/o7fvEr6.png", "streams": ["https://directos.divinity.es/orilinear04/live/linear04/main/main.isml/main-audio_spa=128000-video=1500000.m3u8"]}, {"name": "Energy", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/energy-es.png", "streams": ["https://directos.energytv.es/orilinear03/live/linear03/main/main.isml/main-audio_spa=128000-video=1500000.m3u8"]}, {"name": "Be Mad", "cat": "Generalistas", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/70/Be_Mad_TV.svg/500px-Be_Mad_TV.svg.png", "streams": ["https://directos.bemad.es/orilinear02/live/linear02/main/main.isml/main-audio_spa=128000-video=1500000.m3u8"]}, {"name": "Boing", "cat": "Generalistas", "logo": "https://i.imgur.com/nUYuCAP.png", "streams": ["https://mdslivehls-i.akamaihd.net/hls/live/571647/boing/bitrate_1.m3u8"]}].map(e=>({id:norm(e.name)+'|'+e.cat,...e}));
 function useList(list,msg){
   list=list.slice();
   const missing=EXTRAS.filter(e=>!list.some(c=>norm(c.name)===norm(e.name)));
-  const gen=missing.filter(e=>e.cat==='Generalistas'), rest=missing.filter(e=>e.cat!=='Generalistas');
   const i=list.findIndex(c=>c.cat==='Generalistas'&&norm(c.name)==='la2');
-  list.splice(i>=0?i+1:0,0,...gen); list.push(...rest);
+  list.splice(i>=0?i+1:0,0,...missing);
   channels=list; render();
   $('#src').textContent=`${msg} · ${list.length} canales`;
 }
@@ -135,29 +137,39 @@ async function load(){
   else useList(BUILTIN,'No se pudo cargar la lista, usando canales básicos');
 }
 
+const AUTON=['Andalucía','Cataluña','C. Valenciana','Canarias','País Vasco','Castilla-La Mancha','C. de Madrid','Castilla y León','R. de Murcia','Extremadura','La Rioja','Cantabria','C. Foral de Navarra','Illes Balears','P. de Asturias','Melilla'];
+const INTL=['Int. América','Int. Europa','Int. Asia','Int. África','Int. Otros'];
+const OTROS=['Infantiles','Religiosos','Eventuales'];
+const SECTIONS=['Generalistas','@fav','Galicia','Deportivos','Informativos','Musicales',...AUTON,'Deportivos Int.',...INTL,...OTROS];
+const TITLES={'@fav':'Favoritos','Deportivos':'Deportivas','Deportivos Int.':'Deportivas internacionales','Int. América':'Internacional · América','Int. Europa':'Internacional · Europa','Int. Asia':'Internacional · Asia','Int. África':'Internacional · África','Int. Otros':'Internacional · Otros'};
+const CHIPS=[['Todos',null],['Generalistas',['Generalistas']],['Favoritos',['@fav']],['Galicia',['Galicia']],['Deportivas',['Deportivos']],['Informativos',['Informativos']],['Musicales',['Musicales']],['Autonómicas',AUTON],['Deportes int.',['Deportivos Int.']],['Internacionales',INTL],['Otros',OTROS]];
+function item(c){ return `<div class="ch ${c.id===cur?'cur':''} ${health[c.id]==='bad'?'bad':''}"><button class="go" data-go="${esc(c.id)}">${c.logo?`<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span>${esc(c.name)}</span></button><button class="fav ${favs.has(c.id)?'on':''}" data-fav="${esc(c.id)}" aria-label="Favorito ${esc(c.name)}">${favs.has(c.id)?'★':'☆'}</button></div>`; }
 function render(){
-  const cats=['Todos','Favoritos',...new Set(channels.map(c=>c.cat))];
-  $('#chips').innerHTML=cats.map(c=>`<button class="${c===cat?'on':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
-  const q=norm(term);
-  const list=channels.filter(c=>(cat==='Todos'||(cat==='Favoritos'?favs.has(c.id):c.cat===cat))&&(!q||norm(c.name).includes(q)))
-    .sort((a,b)=>(favs.has(b.id)-favs.has(a.id)));
-  $('#grid').innerHTML=list.map(c=>`<div class="ch ${c.id===cur?'cur':''} ${health[c.id]==='bad'?'bad':''}"><button class="go" data-go="${esc(c.id)}">${c.logo?`<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span>${esc(c.name)}</span></button><button class="fav ${favs.has(c.id)?'on':''}" data-fav="${esc(c.id)}" aria-label="Favorito ${esc(c.name)}">${favs.has(c.id)?'★':'☆'}</button></div>`).join('')||'<p style="color:var(--muted)">No hay canales que mostrar.</p>';
+  $('#chips').innerHTML=CHIPS.map(([n])=>`<button class="${n===cat?'on':''}" data-cat="${esc(n)}">${esc(n)}</button>`).join('');
+  const allow=(CHIPS.find(c=>c[0]===cat)||CHIPS[0])[1], q=norm(term), groups={};
+  channels.forEach(c=>{ if(q&&!norm(c.name).includes(q)) return; const k=favs.has(c.id)?'@fav':c.cat; (groups[k]=groups[k]||[]).push(c); });
+  const order=[...SECTIONS,...Object.keys(groups).filter(k=>!SECTIONS.includes(k))];
+  const html=order.filter(k=>groups[k]&&(!allow||allow.includes(k))).map(k=>`<h3 class="sec">${esc(TITLES[k]||k)}</h3><div class="grid">${groups[k].map(item).join('')}</div>`).join('');
+  $('#grid').innerHTML=html||'<p style="color:var(--muted)">No hay canales que mostrar.</p>';
 }
 document.addEventListener('error',e=>{ if(e.target.tagName==='IMG') e.target.remove(); },true);
 
 function mark(id,v){ if(health[id]!==v){ health[id]=v; store.set('thor.health',health); render(); } }
 function stop(){ if(hls){hls.destroy();hls=null} clearInterval(wd); }
-function fail(ch,why,detail){
-  stop(); mark(ch.id,'bad');
+function openWeb(u){ const w=window.open(u,'thor_externo'); if(w){ try{w.opener=null}catch(e){} } }
+function fail(ch,why,detail,noMark){
+  stop(); if(!noMark) mark(ch.id,'bad');
   const web=WEB[norm(ch.name)];
-  $('#stage').innerHTML=`<div class="msg"><h2>${esc(ch.name)}</h2><p>${why}</p>${detail?`<p style="font-size:12px">${esc(detail)}</p>`:''}<div class="row"><button data-retry="${esc(ch.id)}">Reintentar</button>${web?`<a href="${web}" target="_blank" rel="noopener">Abrir web oficial</a>`:''}</div></div>`;
+  $('#stage').innerHTML=`<div class="msg"><h2>${esc(ch.name)}</h2><p>${why}</p>${detail?`<p style="font-size:12px">${esc(detail)}</p>`:''}<div class="row">${ch.streams.length?`<button data-retry="${esc(ch.id)}">Reintentar directo</button>`:''}${web?`<a href="${web}" target="thor_externo">Abrir web oficial</a>`:''}</div></div>`;
 }
-function play(id){
+function play(id,force){
   const ch=channels.find(c=>c.id===id); if(!ch) return;
   if(cur&&cur!==id){prev=cur;store.set('thor.prev',prev)}
   cur=id; store.set('thor.cur',cur); stop(); render();
   $('#now').innerHTML=`Viendo <strong>${esc(ch.name)}</strong>`;
-  if(!ch.streams.length){ const w=WEB[norm(ch.name)]; if(w) window.open(w,'_blank','noopener'); return fail(ch,'Este canal se ve en su web oficial.'); }
+  const web=WEB[norm(ch.name)];
+  if(!ch.streams.length){ if(web) openWeb(web); return fail(ch,'Este canal se ve en su web oficial.','',true); }
+  if(health[ch.id]==='bad'&&!force&&web){ openWeb(web); return fail(ch,'El directo no funciona aquí, así que se abre su web oficial.','',true); }
   attempt(ch,0,'');
 }
 /* Prueba las emisiones del canal una a una; solo marca fallo si fallan todas. */
@@ -185,7 +197,7 @@ $('#grid').onclick=e=>{
   if(g) play(g.dataset.go);
   if(f){ const id=f.dataset.fav; favs.has(id)?favs.delete(id):favs.add(id); store.set('thor.favs',[...favs]); render(); }
 };
-$('#stage').onclick=e=>{ const r=e.target.closest('[data-retry]'); if(r) play(r.dataset.retry); };
+$('#stage').onclick=e=>{ const r=e.target.closest('[data-retry]'); if(r) play(r.dataset.retry,true); };
 $('#last').onclick=()=>{ if(prev) play(prev); };
 $('#toggle').onclick=e=>{ const p=$('#panel'); p.hidden=!p.hidden; e.currentTarget.setAttribute('aria-pressed',String(!p.hidden)); };
 $('#zen').onclick=()=>document.body.classList.add('focus');
