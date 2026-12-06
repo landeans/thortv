@@ -1,0 +1,22 @@
+name: Actualizar lista de canales
+on:
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar lista
+        run: |
+          mkdir -p lists
+          curl -fsSL https://www.tdtchannels.com/lists/tv.m3u8 -o lists/tv.m3u8
+      - name: Guardar cambios
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add lists/tv.m3u8
+          git diff --cached --quiet || (git commit -m "Actualizar lista de canales" && git push)
