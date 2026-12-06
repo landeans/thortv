@@ -111,15 +111,17 @@ function useList(list,msg){
 async function load(){
   const url=store.get('thor.url',DEFAULT_URL); $('#url').value=url;
   $('#src').textContent='Cargando lista…';
-  try{
-    const r=await fetch(url,{cache:'no-store'}); if(!r.ok) throw 0;
-    const t=await r.text(), list=parseM3U(t); if(!list.length) throw 0;
-    store.set('thor.m3u',t); useList(list,'Lista actualizada');
-  }catch(e){
-    const t=store.get('thor.m3u',null), list=t?parseM3U(t):[];
-    if(list.length) useList(list,'Sin conexión con la lista, usando la última copia');
-    else useList(BUILTIN,'No se pudo cargar la lista, usando canales básicos');
+  /* 1º la copia diaria del propio repositorio (sin bloqueos CORS), 2º el enlace de ajustes */
+  for(const src of ['lists/tv.m3u8',url]){
+    try{
+      const r=await fetch(src,{cache:'no-store'}); if(!r.ok) throw 0;
+      const t=await r.text(), list=parseM3U(t); if(!list.length) throw 0;
+      store.set('thor.m3u',t); return useList(list,'Lista actualizada');
+    }catch(e){}
   }
+  const t=store.get('thor.m3u',null), list=t?parseM3U(t):[];
+  if(list.length) useList(list,'Sin conexión con la lista, usando la última copia');
+  else useList(BUILTIN,'No se pudo cargar la lista, usando canales básicos');
 }
 
 function render(){
