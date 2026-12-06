@@ -1,7 +1,7 @@
 name: Actualizar lista de canales
 on:
   schedule:
-    - cron: '0 5 * * *'
+    - cron: '0 4,16 * * *'
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,9 +14,43 @@ jobs:
         run: |
           mkdir -p lists
           curl -fsSL https://www.tdtchannels.com/lists/tv.m3u8 -o lists/tv.m3u8
+      - name: Preparar guia de programacion
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import gzip, io, json, re, time, calendar, urllib.request
+          import xml.etree.ElementTree as ET
+          ids = set(re.findall(r'tvg-id="([^"]+)"', open('lists/tv.m3u8', encoding='utf8').read()))
+          raw = urllib.request.urlopen('https://www.tdtchannels.com/epg/TV.xml.gz', timeout=60).read()
+          try:
+              data = gzip.decompress(raw)
+          except OSError:
+              data = raw
+          def ts(s):
+              m = re.match(r'(\d{14})\s*([+-]\d{4})?', s)
+              t = calendar.timegm(time.strptime(m.group(1), '%Y%m%d%H%M%S'))
+              z = m.group(2)
+              if z:
+                  t -= (1 if z[0] == '+' else -1) * (int(z[1:3]) * 3600 + int(z[3:5]) * 60)
+              return t
+          now = time.time(); lo = now - 3600; hi = now + 30 * 3600
+          out = {}
+          for _, el in ET.iterparse(io.BytesIO(data)):
+              if el.tag == 'programme':
+                  ch = el.get('channel')
+                  if ch in ids:
+                      a, b = ts(el.get('start')), ts(el.get('stop'))
+                      if b > lo and a < hi:
+                          t = el.find('title')
+                          out.setdefault(ch, []).append([a, b, (t.text or '').strip() if t is not None else ''])
+                  el.clear()
+          for v in out.values():
+              v.sort()
+          json.dump({'gen': int(now), 'c': out}, open('lists/epg.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+          PY
       - name: Guardar cambios
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git add lists/tv.m3u8
-          git diff --cached --quiet || (git commit -m "Actualizar lista de canales" && git push)
+          git add lists
+          git diff --cached --quiet || (git commit -m "Actualizar lista y guia" && git push)
