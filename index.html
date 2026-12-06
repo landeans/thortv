@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141416">
+<title>Thor TV</title>
+<style>
+:root{--bg:#141416;--surface:#1e1e21;--line:#2c2c30;--text:#ece8e1;--muted:#8c8a86;--accent:#e8a33d;--on-accent:#1a1204}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{min-height:100vh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:8px;padding:10px 14px}
+.brand{font:italic 700 24px Georgia,"Times New Roman",serif;letter-spacing:.5px;margin-right:auto}
+.brand b{color:var(--accent);font-style:normal;font-family:system-ui,sans-serif;font-weight:800;letter-spacing:2px;font-size:15px;margin-left:6px}
+button,input,textarea{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 13px;min-height:44px}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed=true],button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+#stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;max-height:calc(100vh - 140px)}
+#stage video,#stage .msg{position:absolute;inset:0;width:100%;height:100%}
+video{background:#000;object-fit:contain}
+.msg{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px}
+.msg h2{margin:0;font:italic 600 22px Georgia,serif}
+.msg p{margin:0;color:var(--muted);max-width:34ch}
+.msg .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.msg a{background:var(--accent);color:var(--on-accent);text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:700}
+#now{padding:10px 14px;color:var(--muted);font-size:14px}
+#now strong{color:var(--text)}
+#panel{padding:4px 14px 28px}
+#panel[hidden]{display:none}
+#q{width:100%}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0 12px}
+.chips button{white-space:nowrap;border-radius:999px;min-height:38px;padding:6px 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.ch{display:flex;align-items:stretch;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ch.cur{border-color:var(--accent)}
+.ch.bad .go{opacity:.45}
+.ch .go{flex:1;display:flex;align-items:center;gap:10px;text-align:left;background:none;border:0;border-radius:0;padding:10px 12px;min-width:0}
+.ch .go span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch img{width:30px;height:30px;object-fit:contain;flex:none}
+.ch .fav{background:none;border:0;border-radius:0;color:var(--muted);padding:0 12px}
+.ch .fav.on{color:var(--accent);background:none}
+details{margin-top:18px;color:var(--muted)}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+details input,details textarea{width:100%;margin:6px 0}
+details textarea{min-height:110px}
+.focus header,.focus #now,.focus #panel{display:none}
+.focus #stage{max-height:100vh}
+#back{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 10px);right:10px;opacity:.55;z-index:5}
+.focus #back{display:block}
+@media (prefers-reduced-motion:no-preference){#panel{animation:open .18s ease-out}@keyframes open{from{opacity:0;transform:translateY(-6px)}}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Thor<b>TV</b></div>
+  <button id="last" title="Volver al canal anterior">Último</button>
+  <button id="toggle" aria-pressed="true">Canales</button>
+  <button id="zen" title="Modo sin distracciones">Solo vídeo</button>
+</header>
+<main>
+  <div id="stage"><div class="msg"><h2>Elige un canal</h2><p>Abre la lista y toca el que quieras ver.</p></div></div>
+  <div id="now"></div>
+  <section id="panel" aria-label="Canales">
+    <input id="q" type="search" placeholder="Buscar canal" aria-label="Buscar canal">
+    <div class="chips" id="chips"></div>
+    <div class="grid" id="grid"></div>
+    <details>
+      <summary id="src">Lista de canales</summary>
+      <input id="url" type="url" aria-label="Enlace de la lista M3U">
+      <div class="row"><button id="reload">Guardar y actualizar</button> <button id="pastebtn">Pegar lista</button></div>
+      <textarea id="paste" hidden placeholder="Pega aquí el contenido de una lista M3U"></textarea>
+      <button id="usepaste" hidden>Usar esta lista</button>
+    </details>
+  </section>
+</main>
+<button id="back">Salir de solo vídeo</button>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<script>
+const DEFAULT_URL='https://www.tdtchannels.com/lists/tv.m3u8';
+/* Canales básicos: se usan solo si no hay lista ni copia guardada. También sirven de web oficial de respaldo (por nombre). */
+const WEB={la1:'https://www.rtve.es/play/videos/directo/la-1/',la2:'https://www.rtve.es/play/videos/directo/la-2/',antena3:'https://www.atresplayer.com/directos/antena3/',cuatro:'https://www.mitele.es/directo/cuatro/',telecinco:'https://www.mitele.es/directo/telecinco/',lasexta:'https://www.atresplayer.com/directos/lasexta/',['24horas']:'https://www.rtve.es/play/videos/directo/canal-24h/',teledeporte:'https://www.rtve.es/play/videos/directo/teledeporte/'};
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+const BUILTIN=[['La 1','Nacionales'],['La 2','Nacionales'],['Antena 3','Nacionales'],['Cuatro','Nacionales'],['Telecinco','Nacionales'],['laSexta','Nacionales'],['24 Horas','Informativos'],['Teledeporte','Deportes']].map(([name,cat])=>({id:norm(name),name,cat,logo:'',stream:''}));
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let channels=BUILTIN, favs=new Set(store.get('thor.favs',[])), health=store.get('thor.health',{}), cur=store.get('thor.cur',null), prev=store.get('thor.prev',null), cat='Todos', term='', hls=null, wd=null;
+
+function parseM3U(text){
+  const out=[], seen={}; let meta=null;
+  for(const raw of text.split(/\r?\n/)){
+    const l=raw.trim();
+    if(l.startsWith('#EXTINF')){
+      const a={}; l.replace(/([\w-]+)="([^"]*)"/g,(_,k,v)=>{a[k]=v;return ''});
+      const name=l.slice(l.lastIndexOf(',')+1).trim()||a['tvg-name']||'Canal';
+      meta={name,logo:a['tvg-logo']||'',cat:a['group-title']||'Otros'};
+    } else if(l&&!l.startsWith('#')&&meta&&/^https?:/i.test(l)){
+      let id=norm(meta.name)||'canal'; seen[id]=(seen[id]||0)+1; if(seen[id]>1) id+='-'+seen[id];
+      out.push({id,name:meta.name,cat:meta.cat,logo:meta.logo,stream:l}); meta=null;
+    }
+  }
+  return out;
+}
+function useList(list,msg){
+  channels=list; render();
+  $('#src').textContent=`${msg} · ${list.length} canales`;
+}
+async function load(){
+  const url=store.get('thor.url',DEFAULT_URL); $('#url').value=url;
+  $('#src').textContent='Cargando lista…';
+  try{
+    const r=await fetch(url,{cache:'no-store'}); if(!r.ok) throw 0;
+    const t=await r.text(), list=parseM3U(t); if(!list.length) throw 0;
+    store.set('thor.m3u',t); useList(list,'Lista actualizada');
+  }catch(e){
+    const t=store.get('thor.m3u',null), list=t?parseM3U(t):[];
+    if(list.length) useList(list,'Sin conexión con la lista, usando la última copia');
+    else useList(BUILTIN,'No se pudo cargar la lista, usando canales básicos');
+  }
+}
+
+function render(){
+  const cats=['Todos','Favoritos',...new Set(channels.map(c=>c.cat))];
+  $('#chips').innerHTML=cats.map(c=>`<button class="${c===cat?'on':''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+  const q=norm(term);
+  const list=channels.filter(c=>(cat==='Todos'||(cat==='Favoritos'?favs.has(c.id):c.cat===cat))&&(!q||norm(c.name).includes(q)))
+    .sort((a,b)=>(favs.has(b.id)-favs.has(a.id)));
+  $('#grid').innerHTML=list.map(c=>`<div class="ch ${c.id===cur?'cur':''} ${health[c.id]==='bad'?'bad':''}"><button class="go" data-go="${esc(c.id)}">${c.logo?`<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span>${esc(c.name)}</span></button><button class="fav ${favs.has(c.id)?'on':''}" data-fav="${esc(c.id)}" aria-label="Favorito ${esc(c.name)}">${favs.has(c.id)?'★':'☆'}</button></div>`).join('')||'<p style="color:var(--muted)">No hay canales que mostrar.</p>';
+}
+document.addEventListener('error',e=>{ if(e.target.tagName==='IMG') e.target.remove(); },true);
+
+function mark(id,v){ if(health[id]!==v){ health[id]=v; store.set('thor.health',health); render(); } }
+function stop(){ if(hls){hls.destroy();hls=null} clearInterval(wd); }
+function fail(ch,why){
+  stop(); mark(ch.id,'bad');
+  const web=WEB[norm(ch.name)];
+  $('#stage').innerHTML=`<div class="msg"><h2>${esc(ch.name)}</h2><p>${why}</p><div class="row"><button data-retry="${esc(ch.id)}">Reintentar</button>${web?`<a href="${web}" target="_blank" rel="noopener">Abrir web oficial</a>`:''}</div></div>`;
+}
+function play(id){
+  const ch=channels.find(c=>c.id===id); if(!ch) return;
+  if(cur&&cur!==id){prev=cur;store.set('thor.prev',prev)}
+  cur=id; store.set('thor.cur',cur); stop(); render();
+  $('#now').innerHTML=`Viendo <strong>${esc(ch.name)}</strong>`;
+  if(!ch.stream){ const w=WEB[norm(ch.name)]; if(w) window.open(w,'_blank','noopener'); return fail(ch,'Este canal aún no tiene emisión directa en la lista.'); }
+  $('#stage').innerHTML='<video playsinline controls autoplay></video>';
+  const v=$('#stage video'), bad=()=>fail(ch,'No se pudo reproducir aquí.');
+  v.addEventListener('playing',()=>{ mark(ch.id,'ok'); watch(v,bad); },{once:true});
+  if(v.canPlayType('application/vnd.apple.mpegurl')){ v.src=ch.stream; v.onerror=bad; }
+  else if(window.Hls&&Hls.isSupported()){
+    hls=new Hls(); hls.loadSource(ch.stream); hls.attachMedia(v);
+    hls.on(Hls.Events.ERROR,(e,d)=>{ if(d.fatal) bad(); });
+  } else bad();
+}
+/* Vigilante: si el vídeo deja de avanzar 12 s, avisa. */
+function watch(v,bad){ clearInterval(wd); let t=-1,n=0;
+  wd=setInterval(()=>{ if(!v.isConnected){clearInterval(wd);return}
+    if(v.currentTime===t&&!v.paused){ if(++n>=4){clearInterval(wd);bad()} } else {t=v.currentTime;n=0} },3000); }
+
+$('#chips').onclick=e=>{const b=e.target.closest('[data-cat]'); if(b){cat=b.dataset.cat;render()}};
+$('#q').oninput=e=>{term=e.target.value;render()};
+$('#grid').onclick=e=>{
+  const g=e.target.closest('[data-go]'), f=e.target.closest('[data-fav]');
+  if(g) play(g.dataset.go);
+  if(f){ const id=f.dataset.fav; favs.has(id)?favs.delete(id):favs.add(id); store.set('thor.favs',[...favs]); render(); }
+};
+$('#stage').onclick=e=>{ const r=e.target.closest('[data-retry]'); if(r) play(r.dataset.retry); };
+$('#last').onclick=()=>{ if(prev) play(prev); };
+$('#toggle').onclick=e=>{ const p=$('#panel'); p.hidden=!p.hidden; e.currentTarget.setAttribute('aria-pressed',String(!p.hidden)); };
+$('#zen').onclick=()=>document.body.classList.add('focus');
+$('#back').onclick=()=>document.body.classList.remove('focus');
+$('#reload').onclick=()=>{ store.set('thor.url',$('#url').value.trim()||DEFAULT_URL); load(); };
+$('#pastebtn').onclick=()=>{ $('#paste').hidden=false; $('#usepaste').hidden=false; };
+$('#usepaste').onclick=()=>{ const list=parseM3U($('#paste').value); if(list.length){ store.set('thor.m3u',$('#paste').value); useList(list,'Lista pegada'); } else $('#src').textContent='La lista pegada no contiene canales válidos'; };
+render(); load();
+</script>
+</body>
+</html>
