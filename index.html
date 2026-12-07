@@ -59,6 +59,9 @@ details textarea{min-height:110px}
 .focus #vid{touch-action:none}
 .focus #stage{position:fixed;inset:0;max-height:none;aspect-ratio:auto;z-index:50}
 #vid{position:absolute;inset:0}
+#vid iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.focus #vid iframe{pointer-events:none}
+.ch .go small{margin-left:auto;padding-left:6px;color:var(--accent);font-size:10px;letter-spacing:.06em}
 #bug{display:none;position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:8px;width:46px;height:46px;padding:0;border-radius:50%;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .35s;z-index:7;background:none;border:0}
 #bug img{width:100%;height:100%;display:block}
 .focus #bug{display:block}
@@ -159,13 +162,42 @@ function parseM3U(text){
 }
 /* Canales que la lista pública ya no trae: se abren en su web oficial. */
 const EXTRAS=[{"name": "Antena 3", "cat": "Generalistas", "logo": "https://i.imgur.com/j3SP4BS.png", "streams": []}, {"name": "laSexta", "cat": "Generalistas", "logo": "https://i.imgur.com/b59MxgM.png", "streams": ["http://a3live-lh.akamaihd.net/i/lasexta_1@35272/master.m3u8"]}, {"name": "Neox", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/neox-es.png", "streams": ["http://a3live-lh.akamaihd.net/i/nxhds/geoneox_1@35261/master.m3u8"]}, {"name": "Nova", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/nova-es.png", "streams": []}, {"name": "Mega", "cat": "Generalistas", "logo": "https://i.imgur.com/Udrt2eK.png", "streams": ["http://a3live-lh.akamaihd.net/i/mghds/geomega_1@328914/master.m3u8"]}, {"name": "Atreseries", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/atreseries-es.png", "streams": []}, {"name": "Telecinco", "cat": "Generalistas", "logo": "https://i.imgur.com/JECsKdk.png", "streams": ["https://livehlsdai-i.akamaihd.net/hls/live/571640/telecinco/bitrate_4.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571640/telecinco/bitrate_2.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571640/telecinco/bitrate_1.m3u8"]}, {"name": "Cuatro", "cat": "Generalistas", "logo": "https://i.imgur.com/zROxNap.png", "streams": ["https://livehlsdai-i.akamaihd.net/hls/live/571643/cuatro/bitrate_4.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571643/cuatro/bitrate_2.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571643/cuatro/bitrate_1.m3u8"]}, {"name": "FDF", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/fdf-es.png", "streams": ["https://mdslivehls-i.akamaihd.net/hls/live/571650/fdf/bitrate_1.m3u8"]}, {"name": "Divinity", "cat": "Generalistas", "logo": "https://i.imgur.com/o7fvEr6.png", "streams": ["https://directos.divinity.es/orilinear04/live/linear04/main/main.isml/main-audio_spa=128000-video=1500000.m3u8"]}, {"name": "Energy", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/energy-es.png", "streams": ["https://directos.energytv.es/orilinear03/live/linear03/main/main.isml/main-audio_spa=128000-video=1500000.m3u8"]}, {"name": "Be Mad", "cat": "Generalistas", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/70/Be_Mad_TV.svg/500px-Be_Mad_TV.svg.png", "streams": ["https://directos.bemad.es/orilinear02/live/linear02/main/main.isml/main-audio_spa=128000-video=1500000.m3u8"]}, {"name": "Boing", "cat": "Generalistas", "logo": "https://i.imgur.com/nUYuCAP.png", "streams": ["https://mdslivehls-i.akamaihd.net/hls/live/571647/boing/bitrate_1.m3u8"]}].map(e=>({id:norm(e.name)+'|'+e.cat,...e}));
-function useList(list,msg){
-  list=list.slice();
+let baseList=BUILTIN, lastMsg='', ytChannels=[];
+function useList(list,msg){ baseList=list; lastMsg=msg; rebuild(); }
+function rebuild(){
+  const list=baseList.slice();
   const missing=EXTRAS.filter(e=>!list.some(c=>norm(c.name)===norm(e.name)));
   const i=list.findIndex(c=>c.cat==='Generalistas'&&norm(c.name)==='la2');
   list.splice(i>=0?i+1:0,0,...missing);
+  const have=new Set(list.map(c=>norm(c.name)+'|'+c.cat));
+  list.push(...ytChannels.filter(c=>!have.has(norm(c.name)+'|'+c.cat)));
   channels=list; render();
-  $('#src').textContent=`${msg} · ${list.length} canales`;
+  $('#src').textContent=`${lastMsg} · ${list.length} canales`;
+}
+/* Canales que solo emiten por YouTube: se leen del listado público de TDTChannels */
+const YT_MD='https://raw.githubusercontent.com/LaQuay/TDTChannels/master/TELEVISION.md';
+function parseYt(md){
+  const out=[]; let grp='';
+  for(const l of md.split(/\r?\n/)){
+    const h=l.match(/^##+ (.*)/); if(h){ grp=h[1].trim(); continue; }
+    if(!l.startsWith('| ')||l.startsWith('| Canal')||l.startsWith('| -')) continue;
+    const c=l.trim().replace(/^\||\|$/g,'').split(' | ').map(x=>x.trim()); if(c.length<6) continue;
+    const opts=[...c[1].matchAll(/\]\(([^)]+)\)/g)].map(m=>m[1]);
+    if(!opts.length||!opts.every(u=>/youtube\.com|youtu\.be/.test(u))) continue;
+    const logo=(c[3].match(/\]\(([^)]+)\)/)||[])[1]||'', cat=grp==='Nacionales'?'Generalistas':grp;
+    out.push({id:norm(c[0])+'|'+cat,name:c[0],cat,logo,tvgid:'',streams:[],yt:opts});
+  }
+  return out;
+}
+async function loadYt(){
+  try{ const r=await fetch(YT_MD,{cache:'no-store'}); if(!r.ok) throw 0; const t=await r.text(); ytChannels=parseYt(t); if(ytChannels.length) store.set('thor.ytmd',t); }
+  catch(e){ const t=store.get('thor.ytmd',null); ytChannels=t?parseYt(t):[]; }
+  rebuild();
+}
+function ytEmbed(u){
+  let m=u.match(/\/channel\/(UC[\w-]+)/); if(m) return 'https://www.youtube-nocookie.com/embed/live_stream?channel='+m[1]+'&autoplay=1';
+  m=u.match(/\/live\/([\w-]+)/)||u.match(/[?&]v=([\w-]+)/)||u.match(/youtu\.be\/([\w-]+)/); if(m) return 'https://www.youtube-nocookie.com/embed/'+m[1]+'?autoplay=1';
+  return '';
 }
 async function load(){
   const url=store.get('thor.url',DEFAULT_URL); $('#url').value=url;
@@ -183,23 +215,23 @@ async function load(){
   else useList(BUILTIN,'No se pudo cargar la lista, usando canales básicos');
 }
 
-const AUTON=['Andalucía','Cataluña','C. Valenciana','Canarias','País Vasco','Castilla-La Mancha','C. de Madrid','Castilla y León','R. de Murcia','Extremadura','La Rioja','Cantabria','C. Foral de Navarra','Illes Balears','P. de Asturias','Melilla'];
+const AUTON=['Aragón','Ceuta','Andalucía','Cataluña','C. Valenciana','Canarias','País Vasco','Castilla-La Mancha','C. de Madrid','Castilla y León','R. de Murcia','Extremadura','La Rioja','Cantabria','C. Foral de Navarra','Illes Balears','P. de Asturias','Melilla'];
 const INTL=['Int. América','Int. Europa','Int. Asia','Int. África','Int. Otros'];
 const OTROS=['Infantiles','Religiosos','Eventuales'];
 const SECTIONS=['Generalistas','@fav','Galicia','Deportivos','Informativos','Musicales',...AUTON,'Deportivos Int.',...INTL,...OTROS];
 const TITLES={'@fav':'Favoritos','Deportivos':'Deportivas','Deportivos Int.':'Deportivas internacionales','Int. América':'Internacional · América','Int. Europa':'Internacional · Europa','Int. Asia':'Internacional · Asia','Int. África':'Internacional · África','Int. Otros':'Internacional · Otros'};
-const CHIPS=[['Series y películas','@cine'],['Todos',null],['Generalistas',['Generalistas']],['Favoritos',['@fav']],['Galicia',['Galicia']],['Deportivas',['Deportivos']],['Informativos',['Informativos']],['Musicales',['Musicales']],['Autonómicas',AUTON],['Deportes int.',['Deportivos Int.']],['Internacionales',INTL],['Otros',OTROS]];
-function item(c){ return `<div class="ch ${c.id===cur?'cur':''} ${health[c.id]==='bad'?'bad':''}"><button class="go" data-go="${esc(c.id)}">${c.logo?`<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span>${esc(c.name)}</span></button><button class="fav dn ${down.has(c.id)?'on':''}" data-down="${esc(c.id)}" aria-label="${down.has(c.id)?'Subir':'Bajar'} ${esc(c.name)}">${down.has(c.id)?'↑':'↓'}</button><button class="fav ${favs.has(c.id)?'on':''}" data-fav="${esc(c.id)}" aria-label="Favorito ${esc(c.name)}">${favs.has(c.id)?'★':'☆'}</button></div>`; }
-function groupsOf(q){
+const CHIPS=[['Series y películas','@cine'],['Todos',null],['Generalistas',['Generalistas']],['Favoritos',['@fav']],['Galicia',['Galicia']],['Deportivas',['Deportivos']],['Informativos',['Informativos']],['Musicales',['Musicales']],['Autonómicas',AUTON],['Deportes int.',['Deportivos Int.']],['Internacionales',INTL],['Otros',OTROS],['YouTube','@yt']];
+function item(c){ return `<div class="ch ${c.id===cur?'cur':''} ${health[c.id]==='bad'?'bad':''}"><button class="go" data-go="${esc(c.id)}">${c.logo?`<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span>${esc(c.name)}</span>${c.yt?'<small>YT</small>':''}</button><button class="fav dn ${down.has(c.id)?'on':''}" data-down="${esc(c.id)}" aria-label="${down.has(c.id)?'Subir':'Bajar'} ${esc(c.name)}">${down.has(c.id)?'↑':'↓'}</button><button class="fav ${favs.has(c.id)?'on':''}" data-fav="${esc(c.id)}" aria-label="Favorito ${esc(c.name)}">${favs.has(c.id)?'★':'☆'}</button></div>`; }
+function groupsOf(q,only){
   const groups={};
-  channels.forEach(c=>{ if(q&&!norm(c.name).includes(q)) return; const k=favs.has(c.id)?'@fav':c.cat; (groups[k]=groups[k]||[]).push(c); });
+  channels.forEach(c=>{ if(only&&!only(c)) return; if(q&&!norm(c.name).includes(q)) return; const k=favs.has(c.id)?'@fav':c.cat; (groups[k]=groups[k]||[]).push(c); });
   const order=[...SECTIONS,...Object.keys(groups).filter(k=>!SECTIONS.includes(k))].filter(k=>groups[k]);
   order.forEach(k=>groups[k].sort((a,b)=>down.has(a.id)-down.has(b.id)));
   return {groups,order};
 }
 function gridHTML(allow,q){
-  const {groups,order}=groupsOf(q);
-  return order.filter(k=>!allow||allow.includes(k)).map(k=>`<h3 class="sec">${esc(TITLES[k]||k)}</h3><div class="grid">${groups[k].map(item).join('')}</div>`).join('');
+  const yt=allow==='@yt', {groups,order}=groupsOf(q,yt?(c=>c.yt):null);
+  return order.filter(k=>yt||!allow||allow.includes(k)).map(k=>`<h3 class="sec">${esc(TITLES[k]||k)}</h3><div class="grid">${groups[k].map(item).join('')}</div>`).join('');
 }
 function render(){
   const isCine=cat==='Series y películas';
@@ -236,12 +268,19 @@ function toggleGuide(){
   g.hidden=false;
 }
 $('#now').onclick=e=>{ if(e.target.closest('#gbtn')) toggleGuide(); };
+function playYt(ch){
+  const src=ytEmbed(ch.yt[0]);
+  if(!src) return fail(ch,'Este canal se ve en YouTube.','',true);
+  $('#vid').innerHTML=`<iframe src="${src}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  $('#now').innerHTML=`Viendo <strong>${esc(ch.name)}</strong> · YouTube <a href="${esc(ch.yt[0])}" target="thor_externo">Abrir en YouTube</a>`; $('#guide').hidden=true;
+}
 function play(id,force){
   const ch=channels.find(c=>c.id===id); if(!ch) return;
   if(cur&&cur!==id){prev=cur;store.set('thor.prev',prev)}
   cur=id; store.set('thor.cur',cur); stop(); render();
   updateNow(ch);
   const web=WEB[norm(ch.name)];
+  if(ch.yt) return playYt(ch);
   if(!ch.streams.length){ if(web) openWeb(web); return fail(ch,'Este canal se ve en su web oficial.','',true); }
   if(health[ch.id]==='bad'&&!force&&web){ openWeb(web); return fail(ch,'El directo no funciona aquí, así que se abre su web oficial.','',true); }
   attempt(ch,0,'');
@@ -288,7 +327,7 @@ $('#zclose').onclick=()=>{ $('#zap').hidden=true; showBug(); };
 $('#zexit').onclick=exitFocus;
 $('#stage').addEventListener('click',e=>{ if(!e.target.closest('#zap,#bug,#vol')) showBug(); });
 /* Zapping: deslizar arriba/abajo sobre el vídeo (o flechas del teclado) */
-function playable(){ const {groups,order}=groupsOf(''); return order.flatMap(k=>groups[k]).filter(c=>c.streams.length&&health[c.id]!=='bad'); }
+function playable(){ const {groups,order}=groupsOf(''); return order.flatMap(k=>groups[k]).filter(c=>(c.streams.length||c.yt)&&health[c.id]!=='bad'); }
 function zapStep(d){ if($('#vid video')&&$('#vid video').dataset.vod) return; const l=playable(); if(!l.length) return; const i=l.findIndex(c=>c.id===cur); play(l[(i<0?(d>0?0:l.length-1):(i+d+l.length)%l.length)].id); showBug(); }
 let t0=null;
 $('#vid').addEventListener('touchstart',e=>{ t0=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null; },{passive:true});
@@ -367,7 +406,7 @@ $('#impfile').onchange=async e=>{
 $('#reload').onclick=()=>{ store.set('thor.url',$('#url').value.trim()||DEFAULT_URL); load(); };
 $('#pastebtn').onclick=()=>{ $('#paste').hidden=false; $('#usepaste').hidden=false; };
 $('#usepaste').onclick=()=>{ const list=parseM3U($('#paste').value); if(list.length){ store.set('thor.m3u',$('#paste').value); useList(list,'Lista pegada'); } else $('#src').textContent='La lista pegada no contiene canales válidos'; };
-render(); load(); loadEpg();
+render(); load().then(loadYt); loadEpg();
 if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('sw.js'); }catch(e){} }
 </script>
 </body>
