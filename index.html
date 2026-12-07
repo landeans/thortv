@@ -162,7 +162,7 @@ function parseM3U(text){
 }
 /* Canales que la lista pública ya no trae: se abren en su web oficial. */
 const EXTRAS=[{"name": "Antena 3", "cat": "Generalistas", "logo": "https://i.imgur.com/j3SP4BS.png", "streams": []}, {"name": "laSexta", "cat": "Generalistas", "logo": "https://i.imgur.com/b59MxgM.png", "streams": ["http://a3live-lh.akamaihd.net/i/lasexta_1@35272/master.m3u8"]}, {"name": "Neox", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/neox-es.png", "streams": ["http://a3live-lh.akamaihd.net/i/nxhds/geoneox_1@35261/master.m3u8"]}, {"name": "Nova", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/nova-es.png", "streams": []}, {"name": "Mega", "cat": "Generalistas", "logo": "https://i.imgur.com/Udrt2eK.png", "streams": ["http://a3live-lh.akamaihd.net/i/mghds/geomega_1@328914/master.m3u8"]}, {"name": "Atreseries", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/atreseries-es.png", "streams": []}, {"name": "Telecinco", "cat": "Generalistas", "logo": "https://i.imgur.com/JECsKdk.png", "streams": ["https://livehlsdai-i.akamaihd.net/hls/live/571640/telecinco/bitrate_4.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571640/telecinco/bitrate_2.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571640/telecinco/bitrate_1.m3u8"]}, {"name": "Cuatro", "cat": "Generalistas", "logo": "https://i.imgur.com/zROxNap.png", "streams": ["https://livehlsdai-i.akamaihd.net/hls/live/571643/cuatro/bitrate_4.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571643/cuatro/bitrate_2.m3u8", "https://livehlsdai-i.akamaihd.net/hls/live/571643/cuatro/bitrate_1.m3u8"]}, {"name": "FDF", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/fdf-es.png", "streams": ["https://mdslivehls-i.akamaihd.net/hls/live/571650/fdf/bitrate_1.m3u8"]}, {"name": "Divinity", "cat": "Generalistas", "logo": "https://i.imgur.com/o7fvEr6.png", "streams": ["https://directos.divinity.es/orilinear04/live/linear04/main/main.isml/main-audio_spa=128000-video=1500000.m3u8"]}, {"name": "Energy", "cat": "Generalistas", "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/spain/energy-es.png", "streams": ["https://directos.energytv.es/orilinear03/live/linear03/main/main.isml/main-audio_spa=128000-video=1500000.m3u8"]}, {"name": "Be Mad", "cat": "Generalistas", "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/70/Be_Mad_TV.svg/500px-Be_Mad_TV.svg.png", "streams": ["https://directos.bemad.es/orilinear02/live/linear02/main/main.isml/main-audio_spa=128000-video=1500000.m3u8"]}, {"name": "Boing", "cat": "Generalistas", "logo": "https://i.imgur.com/nUYuCAP.png", "streams": ["https://mdslivehls-i.akamaihd.net/hls/live/571647/boing/bitrate_1.m3u8"]}].map(e=>({id:norm(e.name)+'|'+e.cat,...e}));
-let baseList=BUILTIN, lastMsg='', ytChannels=[];
+let baseList=BUILTIN, lastMsg='', ytChannels=[], ytStatus='';
 function useList(list,msg){ baseList=list; lastMsg=msg; rebuild(); }
 function rebuild(){
   const list=baseList.slice();
@@ -172,7 +172,7 @@ function rebuild(){
   const have=new Set(list.map(c=>norm(c.name)+'|'+c.cat));
   list.push(...ytChannels.filter(c=>!have.has(norm(c.name)+'|'+c.cat)));
   channels=list; render();
-  $('#src').textContent=`${lastMsg} · ${list.length} canales`;
+  $('#src').textContent=`${lastMsg} · ${list.length} canales${ytStatus?' · '+ytStatus:''}`;
 }
 /* Canales que solo emiten por YouTube: se leen del listado público de TDTChannels */
 const YT_MD='https://raw.githubusercontent.com/LaQuay/TDTChannels/master/TELEVISION.md';
@@ -185,13 +185,13 @@ function parseYt(md){
     const opts=[...c[1].matchAll(/\]\(([^)]+)\)/g)].map(m=>m[1]);
     if(!opts.length||!opts.every(u=>/youtube\.com|youtu\.be/.test(u))) continue;
     const logo=(c[3].match(/\]\(([^)]+)\)/)||[])[1]||'', cat=grp==='Nacionales'?'Generalistas':grp;
-    out.push({id:norm(c[0])+'|'+cat,name:c[0],cat,logo,tvgid:'',streams:[],yt:opts});
+    out.push({id:norm(c[0])+'|'+cat,name:c[0],cat,logo,tvgid:'',streams:[],yt:opts,evt:/EVT/.test(c[5])});
   }
   return out;
 }
 async function loadYt(){
-  try{ const r=await fetch(YT_MD,{cache:'no-store'}); if(!r.ok) throw 0; const t=await r.text(); ytChannels=parseYt(t); if(ytChannels.length) store.set('thor.ytmd',t); }
-  catch(e){ const t=store.get('thor.ytmd',null); ytChannels=t?parseYt(t):[]; }
+  try{ const r=await fetch(YT_MD,{cache:'no-store'}); if(!r.ok) throw 0; const t=await r.text(); ytChannels=parseYt(t); if(ytChannels.length) store.set('thor.ytmd',t); ytStatus='YouTube: '+ytChannels.length; }
+  catch(e){ const t=store.get('thor.ytmd',null); ytChannels=t?parseYt(t):[]; ytStatus=ytChannels.length?'YouTube: '+ytChannels.length+' (copia guardada)':'YouTube no disponible ('+(e&&e.message||'sin conexión con el listado')+')'; }
   rebuild();
 }
 function ytEmbed(u){
@@ -221,12 +221,12 @@ const OTROS=['Infantiles','Religiosos','Eventuales'];
 const SECTIONS=['Generalistas','@fav','Galicia','Deportivos','Informativos','Musicales',...AUTON,'Deportivos Int.',...INTL,...OTROS];
 const TITLES={'@fav':'Favoritos','Deportivos':'Deportivas','Deportivos Int.':'Deportivas internacionales','Int. América':'Internacional · América','Int. Europa':'Internacional · Europa','Int. Asia':'Internacional · Asia','Int. África':'Internacional · África','Int. Otros':'Internacional · Otros'};
 const CHIPS=[['Series y películas','@cine'],['Todos',null],['Generalistas',['Generalistas']],['Favoritos',['@fav']],['Galicia',['Galicia']],['Deportivas',['Deportivos']],['Informativos',['Informativos']],['Musicales',['Musicales']],['Autonómicas',AUTON],['Deportes int.',['Deportivos Int.']],['Internacionales',INTL],['Otros',OTROS],['YouTube','@yt']];
-function item(c){ return `<div class="ch ${c.id===cur?'cur':''} ${health[c.id]==='bad'?'bad':''}"><button class="go" data-go="${esc(c.id)}">${c.logo?`<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span>${esc(c.name)}</span>${c.yt?'<small>YT</small>':''}</button><button class="fav dn ${down.has(c.id)?'on':''}" data-down="${esc(c.id)}" aria-label="${down.has(c.id)?'Subir':'Bajar'} ${esc(c.name)}">${down.has(c.id)?'↑':'↓'}</button><button class="fav ${favs.has(c.id)?'on':''}" data-fav="${esc(c.id)}" aria-label="Favorito ${esc(c.name)}">${favs.has(c.id)?'★':'☆'}</button></div>`; }
+function item(c){ return `<div class="ch ${c.id===cur?'cur':''} ${health[c.id]==='bad'?'bad':''}"><button class="go" data-go="${esc(c.id)}">${c.logo?`<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span>${esc(c.name)}</span>${c.yt?(c.evt?'<small>YT · eventual</small>':'<small>YT</small>'):''}</button><button class="fav dn ${down.has(c.id)?'on':''}" data-down="${esc(c.id)}" aria-label="${down.has(c.id)?'Subir':'Bajar'} ${esc(c.name)}">${down.has(c.id)?'↑':'↓'}</button><button class="fav ${favs.has(c.id)?'on':''}" data-fav="${esc(c.id)}" aria-label="Favorito ${esc(c.name)}">${favs.has(c.id)?'★':'☆'}</button></div>`; }
 function groupsOf(q,only){
   const groups={};
   channels.forEach(c=>{ if(only&&!only(c)) return; if(q&&!norm(c.name).includes(q)) return; const k=favs.has(c.id)?'@fav':c.cat; (groups[k]=groups[k]||[]).push(c); });
   const order=[...SECTIONS,...Object.keys(groups).filter(k=>!SECTIONS.includes(k))].filter(k=>groups[k]);
-  order.forEach(k=>groups[k].sort((a,b)=>down.has(a.id)-down.has(b.id)));
+  order.forEach(k=>groups[k].sort((a,b)=>(down.has(a.id)*2+!!a.evt)-(down.has(b.id)*2+!!b.evt)));
   return {groups,order};
 }
 function gridHTML(allow,q){
@@ -272,7 +272,7 @@ function playYt(ch){
   const src=ytEmbed(ch.yt[0]);
   if(!src) return fail(ch,'Este canal se ve en YouTube.','',true);
   $('#vid').innerHTML=`<iframe src="${src}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
-  $('#now').innerHTML=`Viendo <strong>${esc(ch.name)}</strong> · YouTube <a href="${esc(ch.yt[0])}" target="thor_externo">Abrir en YouTube</a>`; $('#guide').hidden=true;
+  $('#now').innerHTML=`Viendo <strong>${esc(ch.name)}</strong> · YouTube${ch.evt?' (emite solo en eventos: si dice «vídeo no disponible», ahora no está en directo)':''} <a href="${esc(ch.yt[0])}" target="thor_externo">Abrir en YouTube</a>`; $('#guide').hidden=true;
 }
 function play(id,force){
   const ch=channels.find(c=>c.id===id); if(!ch) return;
