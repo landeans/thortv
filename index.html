@@ -110,7 +110,7 @@ const DEFAULT_URL='https://www.tdtchannels.com/lists/tv.m3u8';
 /* Canales básicos: se usan solo si no hay lista ni copia guardada. También sirven de web oficial de respaldo (por nombre). */
 const WEB={la1:'https://www.rtve.es/play/videos/directo/la-1/',la2:'https://www.rtve.es/play/videos/directo/la-2/',['24horas']:'https://www.rtve.es/play/videos/directo/canal-24h/',teledeporte:'https://www.rtve.es/play/videos/directo/teledeporte/',
 antena3:'https://www.atresplayer.com/directos/antena3/',lasexta:'https://www.atresplayer.com/directos/lasexta/',neox:'https://www.atresplayer.com/directos/neox/',nova:'https://www.atresplayer.com/directos/nova/',mega:'https://www.atresplayer.com/directos/mega/',atreseries:'https://www.atresplayer.com/directos/atreseries/',
-telecinco:'https://www.mediasetinfinity.es/telecinco',cuatro:'https://www.mediasetinfinity.es/cuatro',fdf:'https://www.mediasetinfinity.es/fdf',divinity:'https://www.mediasetinfinity.es/divinity',energy:'https://www.mediasetinfinity.es/energy',bemad:'https://www.mediasetinfinity.es/bemad',boing:'https://www.mediasetinfinity.es/boing'};
+telecinco:'https://www.mediasetinfinity.es/telecinco',cuatro:'https://www.mediasetinfinity.es/cuatro',fdf:'https://www.mediasetinfinity.es/fdf',divinity:'https://www.mediasetinfinity.es/divinity',energy:'https://www.mediasetinfinity.es/energy',bemad:'https://www.mediasetinfinity.es/bemad',boing:'https://www.mediasetinfinity.es/directo/boing/'};
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
 const BUILTIN=[['La 1','Nacionales'],['La 2','Nacionales'],['Antena 3','Nacionales'],['Cuatro','Nacionales'],['Telecinco','Nacionales'],['laSexta','Nacionales'],['24 Horas','Informativos'],['Teledeporte','Deportes']].map(([name,cat])=>({id:norm(name),name,cat,logo:'',streams:[]}));
 const $=s=>document.querySelector(s);
@@ -256,8 +256,8 @@ $('#toggle').onclick=e=>{ const p=$('#panel'); p.hidden=!p.hidden; e.currentTarg
 /* Mosca: marca pequeña arriba a la izquierda sobre el vídeo; se apaga sola a los 10 s */
 const body=document.body; let bugT=null;
 function showBug(){ if(!body.classList.contains('focus')) return; $('#bug').classList.add('show'); clearTimeout(bugT); bugT=setTimeout(()=>$('#bug').classList.remove('show'),10000); }
-function enterFocus(){ body.classList.add('focus'); const v0=$('#vid video'); if(v0) v0.controls=false; const st=$('#stage'); try{ if(st.requestFullscreen) st.requestFullscreen().catch(()=>{}); }catch(e){} showBug(); }
-function exitFocus(){ body.classList.remove('focus'); const v1=$('#vid video'); if(v1) v1.controls=true; $('#zap').hidden=true; clearTimeout(bugT); $('#bug').classList.remove('show'); if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); }
+function enterFocus(){ body.classList.add('focus'); const v0=$('#vid video'); if(v0) v0.controls=false; const st=$('#stage'); try{ if(st.requestFullscreen) st.requestFullscreen().then(()=>{ try{ screen.orientation.lock('landscape').catch(()=>{}); }catch(e){} }).catch(()=>{}); }catch(e){} showBug(); }
+function exitFocus(){ body.classList.remove('focus'); const v1=$('#vid video'); if(v1) v1.controls=true; $('#zap').hidden=true; clearTimeout(bugT); $('#bug').classList.remove('show'); try{ screen.orientation.unlock(); }catch(e){} if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); }
 document.addEventListener('fullscreenchange',()=>{ if(!document.fullscreenElement&&body.classList.contains('focus')) exitFocus(); });
 $('#zen').onclick=enterFocus;
 $('#bug').onclick=()=>{ $('#zap').hidden=false; $('#zapgrid').innerHTML=gridHTML(null,''); clearTimeout(bugT); };
