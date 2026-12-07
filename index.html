@@ -54,11 +54,18 @@ details textarea{min-height:110px}
 #guide[hidden]{display:none}
 .pg{padding:5px 0;border-bottom:1px solid var(--line)}
 .pg b{color:var(--accent);margin-right:8px;font-variant-numeric:tabular-nums}
-#gbtn{min-height:32px;padding:2px 10px;margin-left:6px}
+#gbtn,#pipbtn{min-height:32px;padding:2px 10px;margin-left:6px}
 .focus #guide,.focus header,.focus #now,.focus #panel{display:none}
-.focus #stage{max-height:100vh}
-#back{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 10px);right:10px;opacity:.55;z-index:5}
-.focus #back{display:block}
+.focus #stage{position:fixed;inset:0;max-height:none;aspect-ratio:auto;z-index:50}
+#vid{position:absolute;inset:0}
+#bug{display:none;position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:8px;width:46px;height:46px;padding:0;border-radius:50%;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .35s;z-index:7;background:none;border:0}
+#bug img{width:100%;height:100%;display:block}
+.focus #bug{display:block}
+.focus #bug.show{opacity:.6;pointer-events:auto}
+#zap{position:absolute;inset:0;z-index:8;background:rgba(14,15,18,.84);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);overflow:auto;padding:calc(env(safe-area-inset-top) + 10px) 14px 24px}
+#zap[hidden]{display:none}
+#zapbar{display:flex;gap:8px;margin-bottom:6px}
+#zapbar button{flex:1}
 @media (prefers-reduced-motion:no-preference){#panel{animation:open .18s ease-out}@keyframes open{from{opacity:0;transform:translateY(-6px)}}}
 </style>
 </head>
@@ -70,7 +77,14 @@ details textarea{min-height:110px}
   <button id="zen" title="Modo sin distracciones">Solo vídeo</button>
 </header>
 <main>
-  <div id="stage"><div class="msg"><h2>Elige un canal</h2><p>Abre la lista y toca el que quieras ver.</p></div></div>
+  <div id="stage">
+    <div id="vid"><div class="msg"><h2>Elige un canal</h2><p>Abre la lista y toca el que quieras ver.</p></div></div>
+    <button id="bug" aria-label="Abrir canales"><img src="icon-192.png" alt=""></button>
+    <div id="zap" hidden>
+      <div id="zapbar"><button id="zclose">Cerrar</button><button id="zpip">PiP</button><button id="zexit">Salir</button></div>
+      <div id="zapgrid"></div>
+    </div>
+  </div>
   <div id="now"></div>
   <div id="guide" hidden></div>
   <section id="panel" aria-label="Canales">
@@ -81,12 +95,13 @@ details textarea{min-height:110px}
       <summary id="src">Lista de canales</summary>
       <input id="url" type="url" aria-label="Enlace de la lista M3U">
       <div class="row"><button id="reload">Guardar y actualizar</button> <button id="pastebtn">Pegar lista</button></div>
+      <div class="row"><button id="export">Exportar copia</button> <button id="import">Importar copia</button></div>
+      <input id="impfile" type="file" accept="application/json" hidden>
       <textarea id="paste" hidden placeholder="Pega aquí el contenido de una lista M3U"></textarea>
       <button id="usepaste" hidden>Usar esta lista</button>
     </details>
   </section>
 </main>
-<button id="back">Salir de solo vídeo</button>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
 <script>
@@ -94,7 +109,7 @@ const DEFAULT_URL='https://www.tdtchannels.com/lists/tv.m3u8';
 /* Canales básicos: se usan solo si no hay lista ni copia guardada. También sirven de web oficial de respaldo (por nombre). */
 const WEB={la1:'https://www.rtve.es/play/videos/directo/la-1/',la2:'https://www.rtve.es/play/videos/directo/la-2/',['24horas']:'https://www.rtve.es/play/videos/directo/canal-24h/',teledeporte:'https://www.rtve.es/play/videos/directo/teledeporte/',
 antena3:'https://www.atresplayer.com/directos/antena3/',lasexta:'https://www.atresplayer.com/directos/lasexta/',neox:'https://www.atresplayer.com/directos/neox/',nova:'https://www.atresplayer.com/directos/nova/',mega:'https://www.atresplayer.com/directos/mega/',atreseries:'https://www.atresplayer.com/directos/atreseries/',
-telecinco:'https://www.telecinco.es/endirecto/',cuatro:'https://www.mediasetinfinity.es/directos/cuatro/',fdf:'https://www.mediasetinfinity.es/directos/fdf/',divinity:'https://www.mediasetinfinity.es/directos/divinity/',energy:'https://www.mediasetinfinity.es/directos/energy/',bemad:'https://www.mediasetinfinity.es/directos/bemad/',boing:'https://www.mediasetinfinity.es/directos/boing/'};
+telecinco:'https://www.telecinco.es/endirecto/',cuatro:'https://www.telecinco.es/endirecto/',fdf:'https://www.telecinco.es/endirecto/',divinity:'https://www.telecinco.es/endirecto/',energy:'https://www.telecinco.es/endirecto/',bemad:'https://www.telecinco.es/endirecto/',boing:'https://www.telecinco.es/endirecto/'};
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
 const BUILTIN=[['La 1','Nacionales'],['La 2','Nacionales'],['Antena 3','Nacionales'],['Cuatro','Nacionales'],['Telecinco','Nacionales'],['laSexta','Nacionales'],['24 Horas','Informativos'],['Teledeporte','Deportes']].map(([name,cat])=>({id:norm(name),name,cat,logo:'',streams:[]}));
 const $=s=>document.querySelector(s);
@@ -154,13 +169,22 @@ const SECTIONS=['Generalistas','@fav','Galicia','Deportivos','Informativos','Mus
 const TITLES={'@fav':'Favoritos','Deportivos':'Deportivas','Deportivos Int.':'Deportivas internacionales','Int. América':'Internacional · América','Int. Europa':'Internacional · Europa','Int. Asia':'Internacional · Asia','Int. África':'Internacional · África','Int. Otros':'Internacional · Otros'};
 const CHIPS=[['Todos',null],['Generalistas',['Generalistas']],['Favoritos',['@fav']],['Galicia',['Galicia']],['Deportivas',['Deportivos']],['Informativos',['Informativos']],['Musicales',['Musicales']],['Autonómicas',AUTON],['Deportes int.',['Deportivos Int.']],['Internacionales',INTL],['Otros',OTROS]];
 function item(c){ return `<div class="ch ${c.id===cur?'cur':''} ${health[c.id]==='bad'?'bad':''}"><button class="go" data-go="${esc(c.id)}">${c.logo?`<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span>${esc(c.name)}</span></button><button class="fav dn ${down.has(c.id)?'on':''}" data-down="${esc(c.id)}" aria-label="${down.has(c.id)?'Subir':'Bajar'} ${esc(c.name)}">${down.has(c.id)?'↑':'↓'}</button><button class="fav ${favs.has(c.id)?'on':''}" data-fav="${esc(c.id)}" aria-label="Favorito ${esc(c.name)}">${favs.has(c.id)?'★':'☆'}</button></div>`; }
+function groupsOf(q){
+  const groups={};
+  channels.forEach(c=>{ if(q&&!norm(c.name).includes(q)) return; const k=favs.has(c.id)?'@fav':c.cat; (groups[k]=groups[k]||[]).push(c); });
+  const order=[...SECTIONS,...Object.keys(groups).filter(k=>!SECTIONS.includes(k))].filter(k=>groups[k]);
+  order.forEach(k=>groups[k].sort((a,b)=>down.has(a.id)-down.has(b.id)));
+  return {groups,order};
+}
+function gridHTML(allow,q){
+  const {groups,order}=groupsOf(q);
+  return order.filter(k=>!allow||allow.includes(k)).map(k=>`<h3 class="sec">${esc(TITLES[k]||k)}</h3><div class="grid">${groups[k].map(item).join('')}</div>`).join('');
+}
 function render(){
   $('#chips').innerHTML=CHIPS.map(([n])=>`<button class="${n===cat?'on':''}" data-cat="${esc(n)}">${esc(n)}</button>`).join('');
-  const allow=(CHIPS.find(c=>c[0]===cat)||CHIPS[0])[1], q=norm(term), groups={};
-  channels.forEach(c=>{ if(q&&!norm(c.name).includes(q)) return; const k=favs.has(c.id)?'@fav':c.cat; (groups[k]=groups[k]||[]).push(c); });
-  const order=[...SECTIONS,...Object.keys(groups).filter(k=>!SECTIONS.includes(k))];
-  const html=order.filter(k=>groups[k]&&(!allow||allow.includes(k))).map(k=>`<h3 class="sec">${esc(TITLES[k]||k)}</h3><div class="grid">${groups[k].slice().sort((a,b)=>down.has(a.id)-down.has(b.id)).map(item).join('')}</div>`).join('');
-  $('#grid').innerHTML=html||'<p style="color:var(--muted)">No hay canales que mostrar.</p>';
+  const allow=(CHIPS.find(c=>c[0]===cat)||CHIPS[0])[1];
+  $('#grid').innerHTML=gridHTML(allow,norm(term))||'<p style="color:var(--muted)">No hay canales que mostrar.</p>';
+  if(!$('#zap').hidden) $('#zapgrid').innerHTML=gridHTML(null,'');
 }
 document.addEventListener('error',e=>{ if(e.target.tagName==='IMG') e.target.remove(); },true);
 
@@ -170,14 +194,14 @@ function openWeb(u){ const w=window.open(u,'thor_externo'); if(w){ try{w.opener=
 function fail(ch,why,detail,noMark){
   stop(); if(!noMark) mark(ch.id,'bad');
   const web=WEB[norm(ch.name)];
-  $('#stage').innerHTML=`<div class="msg"><h2>${esc(ch.name)}</h2><p>${why}</p>${detail?`<p style="font-size:12px">${esc(detail)}</p>`:''}<div class="row">${ch.streams.length?`<button data-retry="${esc(ch.id)}">Reintentar directo</button>`:''}${web?`<a href="${web}" target="thor_externo">Abrir web oficial</a>`:''}</div></div>`;
+  $('#vid').innerHTML=`<div class="msg"><h2>${esc(ch.name)}</h2><p>${why}</p>${detail?`<p style="font-size:12px">${esc(detail)}</p>`:''}<div class="row">${ch.streams.length?`<button data-retry="${esc(ch.id)}">Reintentar directo</button>`:''}${web?`<a href="${web}" target="thor_externo">Abrir web oficial</a>`:''}</div></div>`;
 }
 async function loadEpg(){ try{ const r=await fetch('lists/epg.json',{cache:'no-store'}); if(r.ok) epg=await r.json(); }catch(e){} }
 const hm=t=>new Date(t*1000).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
 const sched=ch=>(epg&&ch&&ch.tvgid&&epg.c[ch.tvgid])||null;
 function updateNow(ch){
   const s=sched(ch), t=Date.now()/1000, i=s?s.findIndex(p=>p[0]<=t&&t<p[1]):-1, n=i>=0?s[i]:null, nx=i>=0?s[i+1]:null;
-  $('#now').innerHTML=`Viendo <strong>${esc(ch.name)}</strong>`+(n?` · Ahora: ${esc(n[2])}`:'')+(nx?` · ${hm(nx[0])}: ${esc(nx[2])}`:'')+(s?' <button id="gbtn">Guía</button>':'');
+  $('#now').innerHTML=`Viendo <strong>${esc(ch.name)}</strong>`+(n?` · Ahora: ${esc(n[2])}`:'')+(nx?` · ${hm(nx[0])}: ${esc(nx[2])}`:'')+(s?' <button id="gbtn">Guía</button>':'')+(document.pictureInPictureEnabled?' <button id="pipbtn" class="mini">PiP</button>':'');
   $('#guide').hidden=true;
 }
 function toggleGuide(){
@@ -201,8 +225,8 @@ function play(id,force){
 /* Prueba las emisiones del canal una a una; solo marca fallo si fallan todas. */
 function attempt(ch,i,lastErr){
   stop();
-  $('#stage').innerHTML='<video playsinline controls autoplay></video>';
-  const v=$('#stage video'), url=ch.streams[i];
+  $('#vid').innerHTML='<video playsinline controls autoplay></video>';
+  const v=$('#vid video'), url=ch.streams[i];
   const bad=(detail)=>{ const err=detail||lastErr; if(i+1<ch.streams.length) attempt(ch,i+1,err); else fail(ch,'No se pudo reproducir aquí.',err); };
   v.addEventListener('playing',()=>{ mark(ch.id,'ok'); watch(v,()=>bad('la emisión se detuvo')); },{once:true});
   if(v.canPlayType('application/vnd.apple.mpegurl')){ v.src=url; v.onerror=()=>bad('error de vídeo'); }
@@ -218,17 +242,51 @@ function watch(v,bad){ clearInterval(wd); let t=-1,n=0;
 
 $('#chips').onclick=e=>{const b=e.target.closest('[data-cat]'); if(b){cat=b.dataset.cat;render()}};
 $('#q').oninput=e=>{term=e.target.value;render()};
-$('#grid').onclick=e=>{
+function onGrid(e){
   const g=e.target.closest('[data-go]'), f=e.target.closest('[data-fav]'), d=e.target.closest('[data-down]');
   if(d){ const id=d.dataset.down; down.has(id)?down.delete(id):down.add(id); store.set('thor.down',[...down]); render(); }
-  if(g) play(g.dataset.go);
+  if(g){ play(g.dataset.go); if(!$('#zap').hidden){ $('#zap').hidden=true; showBug(); } }
   if(f){ const id=f.dataset.fav; favs.has(id)?favs.delete(id):favs.add(id); store.set('thor.favs',[...favs]); render(); }
-};
+}
+$('#grid').onclick=onGrid; $('#zapgrid').onclick=onGrid;
 $('#stage').onclick=e=>{ const r=e.target.closest('[data-retry]'); if(r) play(r.dataset.retry,true); };
 $('#last').onclick=()=>{ if(prev) play(prev); };
 $('#toggle').onclick=e=>{ const p=$('#panel'); p.hidden=!p.hidden; e.currentTarget.setAttribute('aria-pressed',String(!p.hidden)); };
-$('#zen').onclick=()=>document.body.classList.add('focus');
-$('#back').onclick=()=>document.body.classList.remove('focus');
+/* Mosca: marca pequeña arriba a la izquierda sobre el vídeo; se apaga sola a los 10 s */
+const body=document.body; let bugT=null;
+function showBug(){ if(!body.classList.contains('focus')) return; $('#bug').classList.add('show'); clearTimeout(bugT); bugT=setTimeout(()=>$('#bug').classList.remove('show'),10000); }
+function enterFocus(){ body.classList.add('focus'); const st=$('#stage'); try{ if(st.requestFullscreen) st.requestFullscreen().catch(()=>{}); }catch(e){} showBug(); }
+function exitFocus(){ body.classList.remove('focus'); $('#zap').hidden=true; clearTimeout(bugT); $('#bug').classList.remove('show'); if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); }
+document.addEventListener('fullscreenchange',()=>{ if(!document.fullscreenElement&&body.classList.contains('focus')) exitFocus(); });
+$('#zen').onclick=enterFocus;
+$('#bug').onclick=()=>{ $('#zap').hidden=false; $('#zapgrid').innerHTML=gridHTML(null,''); clearTimeout(bugT); };
+$('#zclose').onclick=()=>{ $('#zap').hidden=true; showBug(); };
+$('#zexit').onclick=exitFocus;
+$('#stage').addEventListener('click',e=>{ if(!e.target.closest('#zap,#bug')) showBug(); });
+/* Zapping: deslizar arriba/abajo sobre el vídeo (o flechas del teclado) */
+function playable(){ const {groups,order}=groupsOf(''); return order.flatMap(k=>groups[k]).filter(c=>c.streams.length&&health[c.id]!=='bad'); }
+function zapStep(d){ const l=playable(); if(!l.length) return; const i=l.findIndex(c=>c.id===cur); play(l[(i<0?(d>0?0:l.length-1):(i+d+l.length)%l.length)].id); showBug(); }
+let t0=null;
+$('#vid').addEventListener('touchstart',e=>{ t0=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null; },{passive:true});
+$('#vid').addEventListener('touchend',e=>{ if(!t0||!body.classList.contains('focus')||!$('#zap').hidden) return; const t=e.changedTouches[0], dy=t.clientY-t0.y, dx=t.clientX-t0.x; t0=null; if(Math.abs(dy)>80&&Math.abs(dx)<60) zapStep(dy<0?1:-1); },{passive:true});
+document.addEventListener('keydown',e=>{ if(!body.classList.contains('focus')) return; if(e.key==='ArrowUp'){ zapStep(-1); e.preventDefault(); } else if(e.key==='ArrowDown'){ zapStep(1); e.preventDefault(); } else if(e.key==='Escape') exitFocus(); });
+/* Picture-in-Picture */
+function togglePip(){ const v=$('#vid video'); if(!v||!document.pictureInPictureEnabled) return; if(document.pictureInPictureElement) document.exitPictureInPicture().catch(()=>{}); else v.requestPictureInPicture().catch(()=>{}); }
+$('#zpip').onclick=togglePip; if(!document.pictureInPictureEnabled) $('#zpip').hidden=true;
+$('#now').addEventListener('click',e=>{ if(e.target.closest('#pipbtn')) togglePip(); });
+/* Copia de seguridad */
+$('#export').onclick=()=>{
+  const data={app:'zoko-tv',favs:[...favs],down:[...down],url:store.get('thor.url',DEFAULT_URL)};
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})); a.download='zoko-tv-copia.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+$('#import').onclick=()=>$('#impfile').click();
+$('#impfile').onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{ const d=JSON.parse(await f.text()); if(!Array.isArray(d.favs)||!Array.isArray(d.down)) throw 0;
+    favs=new Set(d.favs); down=new Set(d.down); store.set('thor.favs',d.favs); store.set('thor.down',d.down); if(d.url){ store.set('thor.url',d.url); $('#url').value=d.url; }
+    render(); $('#src').textContent='Copia importada'; }catch(err){ $('#src').textContent='El archivo no es una copia válida'; }
+  e.target.value='';
+};
 $('#reload').onclick=()=>{ store.set('thor.url',$('#url').value.trim()||DEFAULT_URL); load(); };
 $('#pastebtn').onclick=()=>{ $('#paste').hidden=false; $('#usepaste').hidden=false; };
 $('#usepaste').onclick=()=>{ const list=parseM3U($('#paste').value); if(list.length){ store.set('thor.m3u',$('#paste').value); useList(list,'Lista pegada'); } else $('#src').textContent='La lista pegada no contiene canales válidos'; };
