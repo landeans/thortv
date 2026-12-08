@@ -123,7 +123,7 @@ header{flex-wrap:wrap}
     <div class="chips" id="chips"></div>
     <div id="grid"></div>
     <div id="cine" hidden>
-      <div class="chips"><button data-ct="movies" class="on">Películas</button><button data-ct="series">Series</button><button data-cl="1" class="on">Solo en español</button></div>
+      <div class="chips"><button data-ct="movies" class="on">Películas</button><button data-ct="series">Series</button><button data-cl="1" class="on">Solo en español</button><button data-cs="wf" class="on">WikiFlix</button><button data-cs="ia">Internet Archive</button></div>
       <input id="cq" type="search" placeholder="Buscar título" aria-label="Buscar título">
       <div id="cmsg"></div>
       <div class="grid" id="cgrid"></div>
@@ -166,7 +166,7 @@ const BUILTIN=[['La 1','Nacionales'],['La 2','Nacionales'],['Antena 3','Nacional
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let cineLoaded=false, cineType='movies', cineEs=true, cinePage=1, cineBusy=false;
+let cineSrc='wf', wfCache={}, cineLoaded=false, cineType='movies', cineEs=true, cinePage=1, cineBusy=false;
 let down=new Set(store.get('thor.down',[])), epg=null, channels=BUILTIN, favs=new Set(store.get('thor.favs',[])), health=store.get('thor.health',{}), cur=store.get('thor.cur',null), prev=store.get('thor.prev',null), cat='Todos', term='', hls=null, wd=null;
 
 function parseM3U(text){
@@ -175,7 +175,7 @@ function parseM3U(text){
     const l=raw.trim();
     if(l.startsWith('#EXTINF')){
       const a={}; l.replace(/([\w-]+)="([^"]*)"/g,(_,k,v)=>{a[k]=v;return ''});
-      const name=l.slice(l.lastIndexOf(',')+1).trim()||a['tvg-name']||'Canal';
+      const name=(l.slice(l.lastIndexOf(',')+1).trim()||a['tvg-name']||'Canal').replace(/\s+GEO$/i,'');
       meta={name,logo:a['tvg-logo']||'',cat:a['group-title']||'Otros',tvgid:a['tvg-id']||''};
     } else if(l&&!l.startsWith('#')&&meta&&/^https?:/i.test(l)){
       if(!l.includes('[')){ /* se ignoran enlaces con marcadores sin resolver */
@@ -373,7 +373,7 @@ $('#vid').addEventListener('touchend',e=>{ if(!t0||!body.classList.contains('foc
 document.addEventListener('keydown',e=>{ if(!body.classList.contains('focus')) return; if(e.key==='ArrowUp'){ zapStep(-1,true); e.preventDefault(); } else if(e.key==='ArrowDown'){ zapStep(1,true); e.preventDefault(); } else if(e.key==='Escape') exitFocus(); });
 /* Series y películas (Internet Archive, contenido libre) */
 const IA='https://archive.org';
-async function cineSearch(reset){
+async function iaSearch(reset){
   if(cineBusy) return; cineBusy=true; cineLoaded=true;
   if(reset){ cinePage=1; $('#cgrid').innerHTML=''; }
   $('#cmsg').textContent='Buscando…'; $('#cmore').hidden=true;
@@ -392,6 +392,62 @@ async function cineSearch(reset){
   }catch(e){ $('#cmsg').textContent='No se pudo consultar Internet Archive ('+e.message+').'; }
   cineBusy=false;
 }
+/* WikiFlix: películas de dominio público de Wikidata con vídeo en Commons, Internet Archive o YouTube */
+const WD_TYPES={movies:'wd:Q11424 wd:Q24862 wd:Q202866',series:'wd:Q5398426'};
+async function wfLoad(type){
+  if(wfCache[type]) return wfCache[type];
+  const q=`SELECT ?item ?itemLabel (MAX(?yt0) AS ?yt) (MAX(?ia0) AS ?ia) (MAX(?cm0) AS ?cm) (MIN(?y0) AS ?year) (MAX(?lang0) AS ?lang) (MAX(?sl0) AS ?sl) WHERE {
+    VALUES ?t { ${WD_TYPES[type]} } ?item wdt:P31 ?t; wdt:P6216 wd:Q19652.
+    OPTIONAL{?item wdt:P1651 ?yt0} OPTIONAL{?item wdt:P724 ?ia0} OPTIONAL{?item wdt:P10 ?cm0}
+    FILTER(BOUND(?yt0)||BOUND(?ia0)||BOUND(?cm0))
+    OPTIONAL{?item wdt:P577 ?d. BIND(YEAR(?d) AS ?y0)}
+    OPTIONAL{?item wdt:P364 ?l. BIND(STRAFTER(STR(?l),"entity/") AS ?lang0)}
+    OPTIONAL{?item wikibase:sitelinks ?sl0}
+    SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en". }
+  } GROUP BY ?item ?itemLabel ORDER BY DESC(?sl) LIMIT 1500`;
+  const r=await fetch('https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent(q),{headers:{Accept:'application/sparql-results+json'}});
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  const rows=((await r.json()).results.bindings||[]).map(b=>({id:b.item.value.split('/').pop(),title:(b.itemLabel&&b.itemLabel.value)||'',year:b.year?b.year.value:'',yt:b.yt?b.yt.value:'',ia:b.ia?b.ia.value:'',cm:b.cm?b.cm.value:'',lang:b.lang?b.lang.value:''}));
+  return wfCache[type]=rows;
+}
+async function wfSearch(reset){
+  if(cineBusy) return true; cineBusy=true; cineLoaded=true;
+  if(reset){ cinePage=1; $('#cgrid').innerHTML=''; }
+  $('#cmsg').textContent='Buscando en WikiFlix…'; $('#cmore').hidden=true;
+  try{
+    const all=await wfLoad(cineType), term=norm($('#cq').value.trim());
+    const list=all.filter(f=>f.title&&!/^Q\d+$/.test(f.title)&&(!cineEs||f.lang==='Q1321')&&(!term||norm(f.title).includes(term)));
+    const page=list.slice((cinePage-1)*24,cinePage*24);
+    $('#cgrid').insertAdjacentHTML('beforeend',page.map(f=>{
+      const th=f.ia?`${IA}/services/img/${encodeURIComponent(f.ia)}`:(f.yt?`https://i.ytimg.com/vi/${encodeURIComponent(f.yt)}/default.jpg`:'');
+      return `<div class="ch"><button class="go" data-wf="1" data-title="${esc(f.title)}" data-yt="${esc(f.yt)}" data-ia="${esc(f.ia)}" data-cm="${esc(f.cm)}">${th?`<img src="${th}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span>${esc(f.title)}${f.year?' ('+esc(f.year)+')':''}</span></button></div>`; }).join(''));
+    $('#cmsg').textContent=page.length||cinePage>1?'':(cineEs?'No hay resultados en español. Prueba sin ese filtro.':'No hay resultados.');
+    $('#cmore').hidden=cinePage*24>=list.length;
+    cineBusy=false; return true;
+  }catch(e){ cineBusy=false; wfErr=e.message; return false; }
+}
+let wfErr='', cineSrcChosen=false;
+async function cineSearch(reset){
+  if(cineSrc==='wf'){
+    if(await wfSearch(reset)) return;
+    cineSrc='ia'; $('#cine [data-cs]').parentNode.querySelectorAll('[data-cs]').forEach(b=>b.classList.toggle('on',b.dataset.cs==='ia'));
+  }
+  const fell=cineSrc==='ia'&&wfErr&&!cineSrcChosen;
+  await iaSearch(reset);
+  if(fell){ const m=$('#cmsg'); m.textContent=(m.textContent?m.textContent+' ':'')+'WikiFlix no responde ('+wfErr+'): se usa Internet Archive.'; }
+}
+function wfPlay(d){
+  const cm=d.cm, ok=/\.(webm|mp4)$/i.test(cm||'');
+  if(cm&&ok) return playVodUrl('https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(cm),d.title);
+  if(d.ia) return cineOpen(d.ia,d.title);
+  if(d.yt) return playYtId(d.yt,d.title);
+  $('#cmsg').textContent='Este título no tiene un vídeo reproducible aquí.';
+}
+function playYtId(id,title){
+  stop(); cur=null; render();
+  $('#vid').innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  $('#now').innerHTML=`Viendo <strong>${esc(title)}</strong> · YouTube <a href="https://www.youtube.com/watch?v=${encodeURIComponent(id)}" target="thor_externo">Abrir en YouTube</a>`; $('#guide').hidden=true; window.scrollTo(0,0);
+}
 async function cineOpen(id,title){
   $('#cmsg').textContent='Cargando…';
   try{
@@ -402,17 +458,20 @@ async function cineOpen(id,title){
     $('#cmsg').innerHTML=`<strong>${esc(title)}</strong>`+files.slice(0,60).map(f=>`<button data-id="${esc(id)}" data-file="${esc(f.name)}" data-title="${esc(title)}">${esc(f.name.replace(/\.mp4$/i,''))}</button>`).join('');
   }catch(e){ $('#cmsg').textContent='No se pudo cargar el título ('+e.message+').'; }
 }
-function playVod(id,file,title){
+function playVod(id,file,title){ playVodUrl(`${IA}/download/${encodeURIComponent(id)}/${file.split('/').map(encodeURIComponent).join('/')}`,title); }
+function playVodUrl(url,title){
   stop(); cur=null; render();
-  $('#vid').innerHTML=`<video playsinline autoplay controls controlslist="nofullscreen" data-vod="1" src="${IA}/download/${encodeURIComponent(id)}/${file.split('/').map(encodeURIComponent).join('/')}"></video>`;
+  $('#vid').innerHTML=`<video playsinline autoplay controls controlslist="nofullscreen" data-vod="1" src="${esc(url)}"></video>`;
   const v=$('#vid video'); applyVol(v); v.onerror=()=>{ $('#vid').innerHTML='<div class="msg"><h2>No se pudo reproducir</h2><p>Este vídeo no se puede reproducir aquí.</p></div>'; };
   $('#now').innerHTML=`Viendo <strong>${esc(title)}</strong>`; $('#guide').hidden=true;
   window.scrollTo(0,0);
 }
 $('#cine').addEventListener('click',e=>{
-  const t=e.target.closest('[data-ct]'), l=e.target.closest('[data-cl]'), it=e.target.closest('[data-id]'), more=e.target.closest('#cmore');
+  const t=e.target.closest('[data-ct]'), l=e.target.closest('[data-cl]'), it=e.target.closest('[data-id]'), more=e.target.closest('#cmore'), cs=e.target.closest('[data-cs]'), wf=e.target.closest('[data-wf]');
   if(t){ cineType=t.dataset.ct; $('#cine [data-ct]').parentNode.querySelectorAll('[data-ct]').forEach(b=>b.classList.toggle('on',b===t)); cineSearch(true); }
   else if(l){ cineEs=!cineEs; l.classList.toggle('on',cineEs); cineSearch(true); }
+  else if(cs){ cineSrc=cs.dataset.cs; cineSrcChosen=true; wfErr=''; cs.parentNode.querySelectorAll('[data-cs]').forEach(b=>b.classList.toggle('on',b===cs)); cineSearch(true); }
+  else if(wf){ wfPlay(wf.dataset); }
   else if(it){ it.dataset.file?playVod(it.dataset.id,it.dataset.file,it.dataset.title):cineOpen(it.dataset.id,it.dataset.title); }
   else if(more){ cinePage++; cineSearch(false); }
 });
